@@ -1,0 +1,23 @@
+{
+  "created_at": "2026-06-16T17:35:07.968904+00:00",
+  "kb_path": "/home/mohamed/Desktop/dev/projects/stealth_fdi_agent/output/dfo_knowledge.json",
+  "output_path": "/home/mohamed/Desktop/dev/projects/stealth_fdi_agent/output/ids_dataset_dfo_base.csv",
+  "recipes": 88,
+  "days": 5,
+  "onset_variants": 5,
+  "bdd_mode": "true_state",
+  "include_bdd_residual": true,
+  "include_load_pct": true,
+  "onset_mode": "random",
+  "curve_mode": "mixed",
+  "curve_family": "base",
+  "curve_families": [],
+  "seed": 42,
+  "rows": 211680,
+  "columns": 363,
+  "series": 2205,
+  "clean_steps": 165480,
+  "attack_steps": 46200,
+  "attack_clean_balance": 0.27918781725888325,
+  "leakage_warning": false
+}
