@@ -184,3 +184,6 @@ test_gemini_chat*
 # Agent-specific tool directories and graphs
 .agents/
 graphify-out/
+
+# Markdown documents
+*.md
