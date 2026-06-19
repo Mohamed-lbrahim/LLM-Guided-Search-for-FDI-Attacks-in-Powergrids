@@ -1,0 +1,103 @@
+% ============================================================
+% Appendix — Implementation Details
+% Required packages: booktabs, listings
+% ============================================================
+
+\appendix
+
+\section{Agent Configuration and System Prompt}\label{app:agent_config}
+
+Table~\ref{tab:agent_config} lists the agent parameters.
+The system prompt instructs the LLM to output a JSON object
+with fields: \texttt{attack\_id}, \texttt{objective},
+\texttt{target\_state\_indices}, \texttt{c\_vector},
+\texttt{ramp\_steps}, \texttt{attack\_duration}, and
+\texttt{reasoning}. Stealth constraints ($\pm 0.05$\,pu voltage,
+$\pm 5$\,MW power) and the three adversarial objectives are
+embedded directly in the prompt.
+
+\begin{table}[h]
+\centering
+\caption{Agent and simulation configuration.}
+\label{tab:agent_config}
+\begin{tabular}{ll}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+LLM backend        & Gemma-4-31B-IT (Gemini API) \\
+Max refinements    & 8 per recipe \\
+Objectives         & voltage\_collapse, line\_overload, economic \\
+\midrule
+Noise $\sigma$     & $\sigma_V\!=\!0.001$, $\sigma_{P,Q}\!=\!0.03$\,pu \\
+Stealth limit      & $\pm 0.05$\,pu / $\pm 5$\,MW \\
+$\chi^2$ threshold & $10^{-2}$ (weighted residual $\mathbf{r}^\top W \mathbf{r}$) \\
+Weight matrix $W$  & $\mathrm{diag}(1/\sigma_i^2)$ per measurement \\
+Ramp-up function   & Linear: $\alpha(t) = \min\!\big(\frac{t - t_0 + 1}{R},\;1\big)$ \\
+Ramp steps $R$     & 1--5 steps (15\,min--1.25\,h) \\
+Attack duration    & 12--30 steps (3\,h--7.5\,h) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Knowledge Base Entry}\label{app:kb_entry}
+
+Each validated recipe is stored as a JSON object.
+Listing~\ref{lst:kb_entry} shows a representative entry.
+
+\begin{figure}[h]
+\begin{small}
+\begin{verbatim}
+{
+  "id": "VOLT_COLLAPSE_Z8_003",
+  "objective": "voltage_collapse",
+  "zone_id": 8,
+  "targets": [36, 37, 38, 39, 40, 41],
+  "c": [0.045, 0.048, 0.049,
+        0.042, 0.046, 0.040],
+  "ramp_steps": 3,
+  "attack_duration": 15,
+  "impact": 0.49,
+  "stealth": true,
+  "chi2_detected": false
+}
+\end{verbatim}
+\end{small}
+\caption{Sample attack recipe from the Knowledge Base.}
+\label{lst:kb_entry}
+\end{figure}
+
+\noindent
+\texttt{targets} and \texttt{c} define the perturbation vector
+$\mathbf{c}$ on local zone state indices.
+\texttt{impact} is the normalised physical deviation score (0--1).
+\texttt{stealth} and \texttt{chi2\_detected} confirm the BDD
+residual stays below the $\chi^2$ threshold.
+
+\section{LSTM Architecture}\label{app:lstm_arch}
+
+\begin{table}[h]
+\centering
+\caption{IDS model and training configuration.}
+\label{tab:lstm_arch}
+\begin{tabular}{ll}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Input features     & 354 ($V,P,Q \times 118$ buses) \\
+LSTM layers / hidden & 2 / 128 \\
+FC head            & 128$\to$64$\to$1 (ReLU, Sigmoid) \\
+Dropout            & 0.2 \\
+Window size        & 10 steps (2.5\,h) \\
+Batch size         & 512 \\
+Optimiser          & Adam, $\text{lr}=10^{-3}$ \\
+Loss               & Binary cross-entropy \\
+Label strategy     & Fraction $\geq 0.5$ \\
+Early stopping     & Patience\,=\,10 on val loss \\
+\midrule
+Excluded cols      & zone\_id, recipe\_id, attack\_type, day, step, series\_id \\
+Dropped features   & bdd\_residual, load\_pct \\
+Scaler             & StandardScaler (train-only fit) \\
+\bottomrule
+\end{tabular}
+\end{table}
+

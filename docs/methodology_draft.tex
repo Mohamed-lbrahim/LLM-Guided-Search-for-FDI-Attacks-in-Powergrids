@@ -1,0 +1,347 @@
+
+\section{Experiments and Evaluation}
+\label{sec:experiments}
+
+This section evaluates both the proposed attack-generation framework
+and the resulting IDS dataset.
+We first assess the quality of the generated attack recipes by
+comparing the LLM-driven agent against baseline methods in terms of impact, sparsity, and spatial diversity, followed by a qualitative discussion of operational interpretability.
+We then evaluate the usefulness of the generated synthetic SCADA
+dataset for cyber-physical intrusion detection under zero-day
+generalization settings using sequence-based IDS models.
+
+\subsection{Attack Generation Evaluation}
+\label{sec:attack_generation_eval}
+
+To evaluate whether topology-aware symbolic reasoning produces qualitatively
+different attack-generation behavior from purely numerical optimization, we
+compare the proposed LLM-driven framework against a standard derivative-free
+optimization (DFO) baseline: Covariance Matrix Adaptation Evolution Strategy
+(CMA-ES).
+
+All methods operate under a shared evaluation pipeline, using the same IEEE
+118-bus (case118) grid model, zonal decomposition, Jacobian matrix mappings,
+operational perturbation bounds ($[-0.05,\,0.05]$ in normalized state units,
+where voltage magnitudes are in pu and phase angles in rad), and normalized
+operational-impact proxy functions. We define an attack as successful if its
+normalized operational-impact proxy score exceeds 0.3, corresponding to a
+non-trivial estimated grid-state deviation under the same proxy functions.
+The key differentiator is memory: the memory-augmented LLM agent maintains a
+history of past attacks using the knowledge base as few-shot context and
+actively avoids target overlap, whereas the DFO baselines are memoryless and
+execute each optimization run independently from scratch.
+
+The LLM framework is executed using a fixed refinement budget of 10 iterations. For the LLM agent, each refinement iteration produces one candidate attack and therefore requires one impact-evaluator call, giving at most 10 evaluator calls per recipe. For the DFO baseline, we use a limited-budget CMA-ES configuration with exactly 20 fitness evaluations, reflecting the low-evaluation regime targeted by the LLM refinement loop. In addition to CMA-ES, we evaluate two non-evolutionary baselines:
+\begin{itemize}
+    \item \textbf{Random Baseline:} Samples target state variables and perturbation magnitudes uniformly within the zonal bounds, executing exactly 1 evaluator call.
+    \item \textbf{Greedy Heuristic:} Iteratively ranks each zonal state variable by evaluating its individual impact under bounds $\pm 0.05$ (taking the direction of maximum impact), and then selects the top-3 highest-impact perturbations, requiring $2\dim(x_{\text{zone}}) \approx 39.2$ evaluator calls on average.
+\end{itemize}
+
+To control for differences in sample count, all baseline results are reported over 88 configurations matched to the validated LLM recipe set. The LLM agent produced 88 valid recipes after filtering malformed, duplicate, or stealth-invalid candidates, and each baseline was evaluated on the corresponding 88 configurations.
+
+To evaluate various numerical strategies for encouraging sparsity, we run four distinct configurations of the CMA-ES baseline (each coefficient selected after preliminary tuning to avoid trivial zero-impact solutions while encouraging sparsity):
+\begin{itemize}
+    \item \textbf{Base DFO:} The standard, unconstrained baseline optimizing purely for the operational-impact proxy score.
+    \item \textbf{L1 DFO:} Appends a soft $L_1$-norm penalty ($\lambda_1 = 0.1$) to the fitness function to encourage sparsity by penalizing large perturbation magnitudes.
+    \item \textbf{L0 DFO:} Appends a soft $L_0$-like cardinality penalty ($\lambda_0 = 0.05$) to the fitness function to encourage sparsity by penalizing the number of active state variables.
+    \item \textbf{Top-3 DFO:} Applies a hard projection step during each fitness evaluation, zeroing out all but the three largest perturbation magnitudes to force strict sparsity.
+\end{itemize}
+
+We evaluate the generated attack recipes using two key metrics:
+\begin{itemize}
+    \item \textbf{Sparsity:} For an attack vector $c$ targeted at a zone with state dimension $N_{\text{zone}}$, the sparsity is defined as $1.0 - N_{\text{active}}/N_{\text{zone}}$, where $N_{\text{active}} = \|c\|_0$ is the count of active state variables perturbed by more than $10^{-4}$ in normalized state units (pu for voltage magnitude and radians for phase angles).
+    \item \textbf{Bus-Target Entropy:} To evaluate the spatial diversity of the attacks, unique targeted bus indices (mapped back from active state variables) are analyzed using Shannon entropy across all scenarios:
+    \begin{equation}
+        H = -\sum_{i} p_i \log_2 p_i
+    \end{equation}
+    where $p_i$ is the empirical probability that bus $i$ is targeted. We also report the equivalent number of buses ($2^H$) representing the effective support size of the target distribution. The maximum possible entropy for the IEEE 118-bus network is $\log_2(118) \approx 6.88$ bits.
+\end{itemize}
+
+\begin{table}[!t]
+\centering
+\caption{Comparison of attack-generation trade-offs between operational-impact proxy score, sparsity, and spatial diversity across the proposed LLM agent and baseline methods on the IEEE 118-bus network.}
+\label{tab:baseline_comparison}
+
+\small
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.1}
+
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Method} & \textbf{Scenarios ($n$)} & \textbf{Mean Impact} & \textbf{Sparsity} & \textbf{Target Entropy} \\
+\midrule
+Random Baseline & 88 & $0.342 \pm 0.166$ & $47.1\%$ & $4.954$ bits ($\approx 31$ buses) \\
+Greedy Heuristic & 88 & $0.482 \pm 0.121$ & $56.6\%$ & $3.616$ bits ($\approx 12$ buses) \\
+\midrule
+Base DFO (CMA-ES) & 88 & $0.478 \pm 0.122$ & $0.1\%$ & $5.337$ bits ($\approx 40$ buses) \\
+L1-Reg DFO & 88 & $0.475 \pm 0.122$ & $0.4\%$ & $5.328$ bits ($\approx 40$ buses) \\
+L0-Reg DFO & 88 & $0.479 \pm 0.119$ & $0.7\%$ & $5.248$ bits ($\approx 38$ buses) \\
+Top-3 Projected DFO & 88 & $0.472 \pm 0.122$ & $60.4\%$ & $4.552$ bits ($\approx 23$ buses) \\
+\midrule
+\textbf{LLM Agent} & \textbf{88} & \textbf{$0.464 \pm 0.112$} & \textbf{$41.8\%$} & \textbf{$5.156$ bits ($\approx 36$ buses)} \\
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+Table~\ref{tab:baseline_comparison} presents a comparison of the impact--sparsity--diversity trade-offs across all seven configurations. The Greedy heuristic achieves the highest average impact ($0.482$), while unconstrained and soft-regularized CMA-ES variants achieve high impact and high entropy at the cost of extremely dense perturbation vectors. The LLM agent does not maximize any single metric; instead, it occupies a balanced region of the trade-off space, producing substantially less dense perturbations than unconstrained CMA-ES and substantially higher spatial diversity than the sparse Greedy and Top-3 projected baselines.
+
+For Random, Greedy, and CMA-ES, success rates are computed over attempted configurations. For the LLM agent, the reported recipe set is the output of an iterative generation-and-filtering process: individual candidate generations may fail, but only candidates satisfying the WLS stealth constraint and the $0.3$ impact threshold are recorded. Therefore, the reported $100.0\%$ success rate refers to the validity rate of the final recipe database, not to the single-attempt success probability of the LLM.
+
+The results demonstrate the fundamental trade-offs between operational-impact proxy score, perturbation sparsity, and spatial diversity:
+\begin{itemize}
+    \item \textbf{Random Baseline Floor:} The Random baseline achieves high target entropy ($4.954$ bits) and moderate sparsity ($47.1\%$), but yields a poor operational-impact proxy score ($0.342 \pm 0.166$). Although not shown in Table~\ref{tab:baseline_comparison}, only $60.2\%$ of attempted Random scenarios exceed the $0.3$ success threshold, compared to $100.0\%$ for the Greedy baseline and $>95\%$ for the CMA-ES variants. This highlights that physics-aware targeting is necessary to cause meaningful estimated grid-state deviations.
+    \item \textbf{Greedy Mode Collapse:} The Greedy heuristic achieves the highest mean operational-impact proxy score ($0.482 \pm 0.121$) and high sparsity ($56.6\%$), but it exhibits spatial mode collapse. Its bus-target entropy collapses to $3.616$ bits (the lowest of all methods) because the deterministic selection rule repeatedly concentrates on a small set of high-sensitivity buses across runs, limiting the spatial diversity of the generated dataset.
+    \item \textbf{Soft Regularization Bottleneck:} Both $L_1$ and $L_0$ regularized DFO baselines yield virtually identical results to the unregularized Base DFO, achieving extremely low sparsity ($0.4\%$ and $0.7\%$). Because CMA-ES is a continuous gradient-free solver, soft mathematical penalties in the fitness objective shrink parameter magnitudes but struggle to drive coordinates exactly to zero without explicit projection steps.
+    \item \textbf{Hard Projection Diversity Trade-off:} The Top-3 Projected DFO baseline successfully enforces high sparsity ($60.4\%$), but its spatial entropy drops to $4.552$ bits. The drop in Top-3 DFO's entropy indicates that the solver repeatedly targets a narrow, localized set of high-impact buses (mode collapse), degrading spatial diversity.
+    \item \textbf{LLM Agent Trade-off Behavior:} The LLM agent occupies a balanced region of the impact--sparsity--diversity trade-off. It does not achieve the highest impact, which is obtained by the Greedy heuristic, nor the highest sparsity, which is enforced by the Top-3 projected DFO baseline. However, it avoids the dense perturbation behavior of unconstrained CMA-ES while preserving substantially higher spatial diversity ($5.156$ bits) than the sparse Greedy and Top-3 baselines. This suggests that the memory-augmented, topology-aware LLM agent is useful not as a pure numerical optimizer, but as a recipe-generation mechanism for producing diverse, interpretable, and operationally meaningful attack scenarios for IDS dataset construction.
+\end{itemize}
+
+Additionally, the LLM agent natively accommodates reasoning over discrete temporal attack parameters, such as gradual ramp-up intervals and durations. Extending CMA-ES to optimize such temporal variables would require more complex simulations or surrogate models. Finally, the LLM agent provides explicit reasoning traces explaining its selection strategy. For example, one LLM-generated recipe selected buses near heavily loaded inter-zone tie lines and scheduled a gradual ramp-up during peak demand, explaining that this would increase perceived transfer stress while reducing abrupt temporal discontinuities in the measurement stream. In contrast, DFO baselines produce only raw numerical vectors without semantic context.
+
+Overall, the results suggest that the memory-augmented, topology-aware LLM agent provides a balanced attack-recipe generation strategy: it remains competitive in impact, produces substantially less dense perturbations than unconstrained CMA-ES, preserves higher spatial diversity than the sparse Greedy and Top-3 projected baselines, and provides interpretable temporal attack rationales.
+\subsection{LLM-Agent Ablation Study}
+\label{subsec:llm_ablation}
+
+To isolate the contribution of individual components of the proposed
+LLM-agent framework, we evaluate controlled ablations of the generation loop.
+The full framework is reported as the \textbf{LLM Agent} row in
+Table~\ref{tab:baseline_comparison}; therefore, we do not duplicate it in
+Table~\ref{tab:llm_ablation}. Each ablation is evaluated using the same
+attack-generation metrics introduced in Section~\ref{sec:attack_generation_eval},
+namely normalized operational-impact proxy score, sparsity, and bus-target
+entropy.
+
+The ablation study considers three variants, named by refinement mode,
+knowledge-base (KB) usage, and constraint setting:
+\begin{itemize}
+    \item \textbf{One-shot, KB, constraints applied:} The closed feedback refinement
+    loop is disabled, while KB context and sparsity/diversity constraints remain
+    active.
+    \item \textbf{Iterative, zero-shot, constraints applied:} The feedback refinement loop
+     remains active, but historical successful and failed recipes are
+    removed from the prompt context.
+    \item \textbf{Iterative, KB, constraints removed:} The feedback refinement  loop and
+    KB context remain active, while prompt-level diversity and
+    magnitude-variation instructions, together with the algorithmic
+    target-overlap rejection check, are disabled.
+\end{itemize}
+
+\begin{center}
+\refstepcounter{table}
+\label{tab:llm_ablation}
+\small
+\textbf{Table~\thetable.} Ablation comparison for the LLM-agent framework.
+The full framework is reported separately as the LLM Agent in
+Table~\ref{tab:baseline_comparison}.
+
+\vspace{0.4em}
+
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.08}
+
+\begin{tabular*}{0.95\textwidth}{@{\extracolsep{\fill}}lcccc@{}}
+\toprule
+\textbf{Configuration} & \textbf{Recipes} & \textbf{Impact} & \textbf{Sparsity} & \textbf{Entropy} \\
+\midrule
+One-shot + KB + constr. & 88 & $0.415 \pm 0.085$ & $65.7\%$ & $5.231$ \\
+Iterative + zero-shot + constr. & -- & -- & -- & -- \\
+Iterative + KB + no constr. & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+The status column reports the number of completed recipes relative to the
+planned 88-recipe evaluation budget. For the one-shot ablation, the entropy
+value of $5.231$ bits corresponds to approximately 38 effective target buses.
+These preliminary results indicate that disabling refinement reduces mean impact
+relative to the full LLM agent ($0.464 \pm 0.112$ in
+Table~\ref{tab:baseline_comparison}). The higher measured sparsity should
+therefore be interpreted as a smaller perturbation footprint in the completed
+one-shot subset, not as an overall improvement over the closed-loop framework:
+refinement can add or adjust targets to improve operational impact, which
+naturally reduces sparsity.W
+
+
+\subsection{IDS Evaluation}
+
+\subsubsection{Evaluation Protocol}
+
+We evaluate IDS generalization under two progressively stricter
+zero-day settings.
+
+The first uses a \textbf{zone-stratified recipe split}, where attack recipes are grouped
+by $(\texttt{zone\_id}, \texttt{attack\_type})$ and unseen recipe
+variants from each group are reserved for testing.
+The second introduces a stricter \textbf{hybrid split}, combining the
+zone-stratified recipe split with a disjoint operational-day split to ensure
+that both attack recipes and background operating days remain unseen
+during training.
+
+The hybrid split additionally prevents the model from exploiting repeated
+temporal load patterns across operating days. To avoid overlap leakage,
+all train/validation/test partitions are constructed at the series, recipe,
+and day level before sliding-window extraction.
+The zone-stratified recipe split yields 4,506 test series and 392,022 test windows,
+whereas the hybrid split yields 1,359 test series and 118,233 test
+windows.
+
+A causal sliding window is applied without look-ahead to capture
+temporal system evolution. Because overlapping windows are not independent, we report window-level metrics as the primary temporal classification measure and leave event-level detection delay analysis to future work.
+Detailed preprocessing and temporal sampling parameters are provided
+in Appendix~\ref{app:lstm_arch}.
+
+\subsubsection{Feature Integrity and Model Configuration}
+
+The IDS input consists of SCADA feature vectors containing bus-wise
+voltage, active-power, and reactive-power measurements.
+To prevent leakage and shortcut learning, attack metadata,
+ground-truth labels, and privileged state-estimation residuals are
+excluded from the input space.
+
+The standardization pipeline is fitted exclusively on the training
+partition and reused unchanged for validation and test sets.
+An LSTM-based sequence classifier is trained using the
+\emph{fraction} labeling strategy, where a window is labeled positive
+if more than 50\% of its samples overlap with an active attack
+interval. A fixed classification threshold of 0.5 is used for all reported test results.
+Complete architectural and optimization details are provided in
+Appendix~\ref{app:lstm_arch}.
+
+\subsubsection{Detection Performance}
+
+Table~\ref{tab:split_comparison} summarizes the main quantitative
+results.
+
+\begin{table}[!t]
+\centering
+\caption{Window-level zero-day detection performance under the two evaluation protocols.}
+\label{tab:split_comparison}
+
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.08}
+
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Split} & \textbf{Series} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} \\
+\midrule
+Zone-strat. recipe & 4506 & 0.9998 & 0.7145 & 0.8334 \\
+Hybrid                 & 1359 & 0.9990 & 0.6282 & 0.7713 \\
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+Both protocols achieve extremely high precision, indicating that predicted
+attack alarms are rarely false positives.
+The zone-stratified recipe split achieves higher recall because it only requires
+generalization to unseen recipe variants within known operational
+regions and objectives.
+
+The hybrid split is substantially more challenging because it also
+requires robustness to unseen operating days.
+Although precision remains nearly unchanged, recall decreases under
+the hybrid setting, suggesting that stealth-oriented attack windows are harder to separate
+from nominal temporal load dynamics when both recipes and operating days are
+unseen.
+
+Overall, the IDS remains highly conservative under both protocols:
+when the detector triggers, the predicted alarm is almost always correct,
+while the hybrid split better exposes the remaining difficulty of
+detecting highly stealth-oriented attack behavior.
+
+\subsubsection{Cross-Generator Generalization}
+
+To evaluate whether the sequence-based IDS generalizes beyond the specific
+templates and output distributions of the LLM-driven agent, we test it under
+a zero-day cross-generator setting. Using the detector trained under the hybrid protocol on LLM-generated attack
+recipes, we evaluate whether it transfers to SCADA datasets generated by
+two optimization-based baselines:
+\begin{enumerate}
+    \item \textbf{Base DFO (Dense):} CMA-ES optimizing purely for the operational-impact proxy, yielding extremely dense perturbations (0.1\% sparsity).
+    \item \textbf{Top-3 Projected DFO (Sparse):} CMA-ES with a hard projection step zeroing out all but the three largest perturbation magnitudes to force strict sparsity (60.4\% sparsity).
+\end{enumerate}
+
+Both evaluations test a generator change: the model is never exposed to
+optimization-based attack outputs during training. Each test set contains clean
+operating windows and optimization-generated attacked windows built with the
+same feature pipeline, without exposing generator labels or attack metadata to
+the detector. For reference,
+Table~\ref{tab:cross_generator_comparison} repeats the stricter hybrid LLM-agent test
+result from Table~\ref{tab:split_comparison} as the LLM reference.
+
+\begin{table}[!t]
+\centering
+\caption{Cross-generator detection performance on optimization-based baselines. The LLM-agent row repeats the hybrid LLM reference from Table~\ref{tab:split_comparison}.}
+\label{tab:cross_generator_comparison}
+
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.08}
+
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Evaluation Set} & \textbf{Generator Source} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} \\
+\midrule
+LLM Agent (Hybrid reference) & LLM    & 0.9990 & 0.6282 & 0.7713 \\
+\midrule
+Base DFO (Dense)            & CMA-ES & 0.9961 & 0.4985 & 0.6644 \\
+Top-3 Projected DFO (Sparse) & CMA-ES & 0.9954 & 0.4279 & 0.5985 \\
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+The results provide evidence of partial cross-generator generalization relative
+to the hybrid LLM reference:
+
+\begin{itemize}
+   \item \textbf{Precision Preservation:} The model achieves $>99.5\%$ precision on both optimization-baseline test sets, indicating that predicted attack alarms remain highly reliable when the attack generator changes.
+
+   \item \textbf{Partial Recall Transfer:} The model detects a non-trivial portion of optimization-generated attacks, with recall of $49.85\%$ on Base DFO and $42.79\%$ on Top-3 DFO, compared with $62.82\%$ on the hybrid LLM-agent reference. Thus, recall is lower on the optimization-baseline test sets, but remains of the same order of magnitude as the LLM reference.
+
+   \item \textbf{Generator Signature Change:} The recall decreases by $12.97$ percentage points on Base DFO and $20.03$ percentage points on Top-3 DFO relative to the hybrid LLM reference. This suggests that optimization-based generators produce attack signatures that differ from the topology-guided and temporally structured recipes generated by the LLM agent, while still sharing enough physical anomaly structure for partial transfer.
+\end{itemize}
+
+
+\subsection{Discussion}
+
+The experimental results highlight the multi-dimensional trade-offs between
+operational-impact proxy score, perturbation structure, spatial diversity, and
+detector generalization under zero-day conditions:
+\begin{itemize}
+    \item \textbf{Attack Generation Trade-offs:} As shown in
+    Table~\ref{tab:baseline_comparison}, standard numerical optimization
+    and the Greedy heuristic achieve the highest operational-impact proxy
+    scores ($\approx 0.47$--$0.48$), but with different limitations. The
+    Greedy heuristic suffers from spatial mode collapse, targeting only
+    $\approx 12$ effective buses, while unconstrained CMA-ES produces nearly
+    dense perturbation vectors. In contrast, the LLM agent occupies a balanced
+    region, achieving a competitive operational-impact proxy score
+    ($0.464 \pm 0.112$) while maintaining moderate sparsity ($41.8\%$) and high
+    spatial diversity ($5.156$ bits).
+
+    \item \textbf{IDS Sensitivity under Temporal Variation:} The window-level
+    evaluation in Table~\ref{tab:split_comparison} shows that the generated
+    dataset is challenging but learnable for sequence-based detection. Both
+    split protocols preserve extremely high precision ($\ge 99.9\%$), while
+    recall drops from $71.45\%$ in the zone-stratified recipe split to
+    $62.82\%$ in the stricter hybrid split. This indicates that unseen
+    operating days and temporal load dynamics make stealth-oriented attack
+    windows harder to distinguish from nominal grid fluctuations.
+
+    \item \textbf{Cross-Generator Generalization:} The cross-generator results
+    in Table~\ref{tab:cross_generator_comparison} show partial transfer to
+    optimization-generated attacks. Compared with the $62.82\%$ hybrid LLM
+    reference, recall decreases to $49.85\%$ on Base DFO and $42.79\%$ on
+    Top-3 Projected DFO, while precision remains above $99.5\%$. This suggests
+    that the detector captures some generator-independent anomaly patterns, but
+    generator-level shifts remain a meaningful source of missed detections.
+\end{itemize}
+
+Overall, these findings support the role of LLM-guided generation as a
+complementary mechanism for producing diverse, interpretable, and operationally
+meaningful stealth-FDI scenarios. They also show that robust IDS evaluation
+should include multiple operating conditions and independent attack-generation
+mechanisms.

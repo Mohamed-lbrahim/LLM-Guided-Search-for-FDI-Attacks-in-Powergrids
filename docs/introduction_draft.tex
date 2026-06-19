@@ -1,0 +1,91 @@
+% ============================================================================
+% INTRODUCTION DRAFT — Stealth FDI Attack Generation via LLM-driven Agents
+% ============================================================================
+
+\section{Introduction}
+
+Power grids are undergoing a rapid digital transformation.  Supervisory
+Control and Data Acquisition (SCADA) systems, phasor measurement units, and
+advanced metering infrastructure now permeate every layer of the grid, enabling
+real-time monitoring and automated control at unprecedented scale.  While this
+digitization brings substantial operational benefits, it also introduces a
+broadening attack surface that adversaries are actively exploiting.  Notable
+incidents---including the 2015 and 2016 cyberattacks on the Ukrainian power
+grid~\cite{ukraine2015,ukraine2016} and the growing volume of incidents
+reported by European cybersecurity agencies~\cite{bsi2024}---demonstrate that
+the threat to energy infrastructure is neither theoretical nor static.
+
+At the heart of grid defense lies \emph{state estimation}, a process in which
+Weighted Least Squares (WLS) algorithms fuse redundant sensor measurements to
+reconstruct the system's physical state.  Built into every Energy Management
+System (EMS), the associated Bad Data Detection (BDD) mechanism flags
+measurement vectors whose residuals exceed a statistical threshold, typically
+via a $\chi^{2}$-test.  For decades this approach has provided a reliable
+safeguard against random sensor faults and communication errors.  However, it
+offers no protection against a carefully designed adversary.
+
+False Data Injection (FDI) attacks exploit the linear relationship between
+measurements and state variables to craft corrupted data that satisfies the
+very consistency checks intended to detect it.  Because the injected vector is
+algebraically consistent with a valid---though incorrect---system state, the
+WLS residual remains unchanged and the BDD mechanism raises no alarm.  The
+theoretical foundations of such attacks are well established in the
+literature~\cite{liu2011false}, and subsequent work has demonstrated their
+potential to induce voltage instability, mask line overloads, and distort
+economic dispatch decisions~\cite{liang2017review}.
+
+Despite this recognized threat, the development of effective countermeasures
+is hampered by a critical gap: the absence of large-scale, realistic attack
+datasets.  Machine-learning-based Intrusion Detection Systems (IDS) represent
+the most promising defense against stealth FDI, as they can learn subtle
+statistical signatures that residual-based tests inherently miss.  Yet
+training and benchmarking such systems requires diverse, physically consistent
+attack scenarios---precisely the data that is most difficult to obtain.
+Existing generation methods fall into two unsatisfying extremes.  Random
+perturbation approaches produce stealth-compliant vectors but with little
+physical impact, yielding datasets dominated by trivial, easily detected
+noise.  Manual expert construction can create targeted, high-impact scenarios
+but is labor-intensive, topology-specific, and does not scale beyond small
+test cases.  Neither approach captures the intent-driven, adaptive reasoning
+that characterizes real-world attackers.
+
+This paper addresses the dataset gap by proposing a fundamentally different
+generation paradigm: an \emph{autonomous, LLM-driven agent} that combines the
+domain reasoning capabilities of a Large Language Model with the mathematical
+rigor of analytical power system models.  The agent operates in a closed-loop
+cycle---generating candidate attack strategies, evaluating their physical
+consequences on a full-scale grid simulation, and iteratively refining them
+based on quantitative impact feedback.  A zonal decomposition strategy ensures
+that even large transmission networks remain tractable by presenting the LLM
+with localized sub-graph contexts rather than the full system Jacobian.
+Crucially, stealth is not learned or approximated but \emph{guaranteed by
+construction}, as each attack vector is computed directly from the system
+Jacobian.
+
+The primary contributions of this paper are as follows:
+\begin{itemize}
+  \item A novel agentic framework that autonomously generates stealth FDI
+        attacks with high physical impact across three adversarial
+        objectives: voltage collapse, line overload, and economic disruption.
+  \item A zonal prompting methodology that makes large-scale grid topologies
+        accessible to LLM-based reasoning without sacrificing mathematical
+        correctness.
+  \item A labeled, time-series measurement dataset derived from the generated
+        attack recipes, suitable for training and evaluating
+        machine-learning-based IDS.
+  \item An empirical evaluation demonstrating that the generated attacks
+        bypass classical BDD while remaining detectable by appropriately
+        trained data-driven models.
+\end{itemize}
+
+The remainder of this paper is organized as follows.
+Section~\ref{sec:background} reviews state estimation, bad data detection,
+and related work on FDI attacks.
+Section~\ref{sec:methodology} details the LLM-driven attack generation
+framework.
+Section~\ref{sec:dataset} describes the synthetic dataset construction
+pipeline.
+Section~\ref{sec:ids} presents the IDS models used for evaluation.
+Section~\ref{sec:results} reports experimental results.
+Section~\ref{sec:conclusion} concludes with a discussion of limitations and
+future directions.

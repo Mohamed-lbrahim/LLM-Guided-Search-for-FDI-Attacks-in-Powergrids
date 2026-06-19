@@ -1,0 +1,82 @@
+% ============================================================================
+% BACKGROUND & RELATED WORK — Stealth FDI Attack Generation
+% ============================================================================
+
+\section{Background \& Related Work}\label{sec:background}
+
+\subsection{State Estimation and Bad Data Detection}
+
+Modern Energy Management Systems (EMS) rely on Weighted Least Squares (WLS)
+state estimation to reconstruct the grid's physical state from redundant
+SCADA measurements.  Given a measurement vector $\mathbf{z}$ and the
+measurement Jacobian $H$, the WLS estimator solves for the state
+$\hat{\mathbf{x}}$ that minimizes the weighted residual
+$J(\mathbf{x}) = (\mathbf{z} - H\mathbf{x})^{T} W
+(\mathbf{z} - H\mathbf{x})$, where $W$ is a diagonal weight matrix. Bad Data Detection (BDD) then
+applies a $\chi^{2}$-test to the normalized residual
+$\| \mathbf{z} - H\hat{\mathbf{x}} \|_{2}^{2}$: if this statistic exceeds
+a threshold, the measurement set is flagged as corrupted~[1].
+
+This framework is highly effective against random sensor faults. However, it relies on a fundamental assumption: that
+any corrupted measurement will produce a residual inconsistent with a valid
+system state.  As shown by Liu et al.~[2], this assumption
+fails against a knowledgeable adversary.
+
+\subsection{False Data Injection Attacks}
+
+Liu et al.~[2] demonstrated that an attacker with knowledge
+of the measurement Jacobian $H$ can construct an attack vector
+$\mathbf{a} = H\mathbf{c}$, where $\mathbf{c}$ is an arbitrary perturbation. Because the corrupted measurement
+$\mathbf{z}_{a} = \mathbf{z} + \mathbf{a}$ is perfectly consistent with the shifted
+state $\hat{\mathbf{x}} + \mathbf{c}$, the WLS residual remains unchanged
+and the $\chi^{2}$-test raises no alarm.
+
+Subsequent work expanded the scope of stealth FDI attacks along several
+dimensions.  Liang et al.~[3] provided a comprehensive
+taxonomy of attack objectives, including voltage instability, line overload
+masking, and economic manipulation.  Other studies investigated partial-knowledge settings~[4], and targeted formulations minimizing compromised sensors~[5].  Despite this rich
+theoretical foundation, the practical generation of diverse, high-impact attack
+instances for large-scale grids remains largely manual and
+topology-specific.
+
+\subsection{Datasets for Intrusion Detection in Power Grids}
+
+The development of data-driven defenses against stealth FDI hinges on
+realistic training data.  Several public datasets exist for
+industrial control system (ICS) cybersecurity research, yet few address power
+grid scenarios at a meaningful scale.
+
+The SWaT~[6] and WADI~[7] datasets capture process
+data from scaled-down water treatment plants, which do not model power
+system dynamics.  The HAI~[8] and EPIC~[9] datasets cover stages of power
+generation, but focus on isolated components rather than
+transmission-level state estimation.  Most recently,
+Sherlock~[10] provided a comprehensive dataset spanning three power grid scenarios over 35 days.  While Sherlock represents
+a significant step forward, its attack scenarios focus
+on malicious command injection rather than on mathematically stealth FDI attacks designed to evade
+WLS-based state estimation.
+
+Within the FDI-specific literature, most evaluation studies generate attack
+vectors synthetically for isolated tests~[11].  The resulting data
+is rarely published and difficult to reproduce.  Moreover, the attack generation itself is typically
+random or exhaustive, producing vectors that are stealth-compliant but
+physically trivial, limiting the difficulty of the detection task and
+inflating reported IDS performance.
+
+\subsection{LLMs for Cybersecurity and the Generation Gap}
+
+Recent advances in Large Language Models (LLMs) have opened new avenues in
+cybersecurity research, from automated vulnerability discovery to
+penetration testing~[12].  However, the application of
+LLMs to power system attack generation is largely unexplored.  The core
+challenge is that effective FDI attacks require simultaneous satisfaction
+of two competing constraints: \emph{mathematical stealth} (evading BDD) and \emph{physical impact} (causing
+meaningful operational consequences). Random generation trivially achieves
+the former but not the latter; expert design achieves both but does not
+scale.
+
+This paper bridges the gap by embedding an LLM within a closed-loop,
+physics-constrained agent that generates stealth FDI attacks with verifiable
+impact across multiple adversarial objectives.  The resulting attack recipes
+are converted into a reproducible, labeled dataset designed for training and
+benchmarking next-generation IDS.

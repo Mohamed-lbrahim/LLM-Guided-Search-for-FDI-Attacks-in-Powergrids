@@ -1,0 +1,28 @@
+% ============================================================================
+% ABSTRACT — Stealth FDI Attack Generation via LLM-driven Agents
+% ============================================================================
+
+\begin{abstract}
+The increasing digitization of power grid infrastructure exposes critical
+energy systems to sophisticated cyberattacks.  Among the most dangerous
+threats are stealth False Data Injection (FDI) attacks, which exploit the
+mathematical structure of state estimation to corrupt sensor measurements
+without triggering conventional Bad Data Detection mechanisms.  While the
+theoretical feasibility of such attacks is well established, the lack of
+publicly available, realistic attack datasets hinders the development and
+evaluation of effective Intrusion Detection Systems (IDS).  Existing
+approaches to generating FDI data rely on either random perturbations,
+which rarely produce physically meaningful consequences, or manual expert
+design, which does not scale to large networks.
+
+This paper presents a novel framework that leverages a Large Language Model
+as an autonomous agent to generate stealth FDI attacks against power
+transmission grids.  The agent combines grid-aware reasoning with
+analytically guaranteed stealth to produce high-impact attack recipes
+targeting three distinct adversarial objectives: voltage collapse, line
+overload, and economic disruption.  These recipes are then transformed into
+a labeled time-series dataset suitable for training and benchmarking
+machine-learning-based IDS.  We evaluate the generated dataset by training
+multiple detection models and report their ability to identify attacks that
+are, by construction, invisible to classical residual-based defenses.
+\end{abstract}

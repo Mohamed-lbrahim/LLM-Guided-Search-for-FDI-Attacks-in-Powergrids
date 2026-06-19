@@ -1,0 +1,152 @@
+
+
+\section{Synthetic Dataset Generation}\label{sec:dataset}
+
+To move from individual FDI attack recipes to a large-scale training
+dataset for our LSTM-based IDS, we built a multi-day simulation
+pipeline. This pipeline pairs realistic electricity demand profiles
+with the IEEE~118-bus grid model and injects adversarial measurement
+vectors under varying operating conditions.
+
+\subsection{Demand Modelling with German BDEW Standard Load
+Profiles}\label{sec:load_scaling}
+
+Earlier work on synthetic FDI datasets often uses simple sinusoidal or
+fixed-amplitude daily load curves. These curves do not capture the
+complex, non-linear demand patterns found in real distribution
+networks~\cite{ahmed2020securing}.
+In this work, we use the \textbf{German BDEW Standard Load Profile
+(SLP)}~\cite{bdew_slp}, a widely adopted industry reference that
+provides normalised 15-minute demand curves. These curves differ by:
+\begin{itemize}
+    \item \textbf{Day type:} Weekday, Saturday, or Sunday/Holiday.
+    \item \textbf{Season:} Winter, Summer, or Transition period,
+          following the BDEW H0 household tariff calendar.
+\end{itemize}
+
+The pipeline simulates a \textbf{30-day} window starting from
+1~January~2024. Each day is automatically classified by its calendar
+position to select the matching SLP sub-profile.
+At every 15-minute interval (96~steps per day), the active~($P$) and
+reactive~($Q$) bus loads are scaled by the SLP-derived load factor, and
+a full Newton--Raphson AC power flow is solved using
+pandapower~\cite{pandapower2018}. This produces the true state vector
+$\mathbf{x}_t$ at each step.
+Gaussian measurement noise ($\sigma_V\!=\!0.001$\,pu,
+$\sigma_P\!=\!\sigma_Q\!=\!0.03$\,pu) is then added to the resulting
+$[V, P, Q]$ telemetry to reproduce realistic SCADA sensor errors. The
+outcome is a spatiotemporally rich clean baseline that reflects actual
+grid behaviour across weekdays, weekends, and seasonal transitions.
+
+\subsection{Multi-Objective Attack Knowledge
+Base}\label{sec:attack_kb}
+
+The core of the dataset is a \textbf{Knowledge Base (KB)} of 88
+validated attack recipes, produced by our LLM-driven FDI agent
+(Section~\ref{sec:agent}). Each recipe specifies a perturbation vector
+$\mathbf{c}$ on the local zone state, a target zone, a ramp-up
+schedule, and an adversarial objective. The recipes are evenly
+distributed across three attack objectives:
+\begin{itemize}
+    \item \textbf{Voltage collapse} (30 recipes): Overreport bus
+          voltages so that the operator withholds reactive power
+          support, risking voltage instability.
+    \item \textbf{Line overload} (28 recipes): Distort angle
+          measurements to hide dangerous line loading levels from the
+          control room.
+    \item \textbf{Economic disruption} (30 recipes): Shift power
+          estimates at high-demand buses to cause incorrect generator
+          dispatch and increased operating costs.
+\end{itemize}
+
+These 88~recipes span all 10~grid zones of the IEEE~118-bus system,
+with at least two distinct recipes per (zone, objective) pair. This
+breadth ensures that the resulting dataset covers a wide range of
+topological and physical attack strategies rather than a narrow set of
+manually crafted scenarios.
+
+\subsection{Attack Integration and Stealth
+Validation}\label{sec:attack_integration}
+
+Each static recipe from the KB is turned into a dynamic temporal
+anomaly by adding the injection vector
+$\mathbf{a} = H\mathbf{c}$ to the clean measurement stream.
+To reproduce realistic adversarial behaviour, every attack instance
+is created with:
+\begin{enumerate}
+    \item A \textbf{randomised onset time}~$t_0$, chosen from five
+          evenly spaced positions within the feasible daily window.
+          This prevents the model from associating attacks with a
+          fixed time of day.
+    \item A \textbf{linear ramp-up period} of configurable length,
+          during which the injection grows gradually. This mimics a
+          careful attacker who avoids triggering sudden-change alarms.
+    \item A \textbf{sustained injection phase} that holds the full
+          attack vector for the remaining attack duration.
+\end{enumerate}
+
+Mathematical stealth is checked at every timestep. The BDD residual
+$r_t = \|\mathbf{z}_t - H\hat{\mathbf{x}}_t\|_{W}^{2}$
+is computed using an oracle state estimate
+($\hat{\mathbf{x}}_t = \mathbf{x}_{t,\text{true}} + \mathbf{c}$).
+This confirms that the injected measurements stay below the standard
+$\chi^2$ detection threshold throughout the attack. Any recipe that
+fails this stealth check is discarded before it enters the dataset.
+
+\subsection{Dataset Structure and
+Statistics}\label{sec:dataset_structure}
+
+The 30-day simulation yields a row-oriented corpus with one row per
+15-minute grid snapshot. Each row contains:
+\begin{itemize}
+    \item \textbf{Contextual metadata:} Simulation day, time step,
+          day type (weekday/Saturday/Sunday), season, and the
+          SLP-derived load percentage $\mathit{load\_pct}$.
+    \item \textbf{SCADA measurements:} The full 354-dimensional
+          noisy sensor vector $[V, P, Q]$ for all 118~buses.
+    \item \textbf{BDD residual:} Recorded for offline analysis only;
+          strictly excluded from model input to prevent label leakage.
+    \item \textbf{Attack metadata:} Recipe identifier, zone
+          identifier, and adversarial objective label. These columns
+          are used only for stratified splitting and are never exposed
+          to the model.
+    \item \textbf{Binary label:} Ground truth
+          ($0$\,=\,normal, $1$\,=\,active FDI injection).
+\end{itemize}
+
+The final corpus comprises \textbf{13{,}230~time-series} and
+\textbf{1{,}270{,}080~rows}, covering 88~distinct attack recipes with
+five onset variants each across 30~simulated days, together with
+30~clean baseline series. The class balance is
+$\approx$\,0.36 (attack steps / clean steps), providing a moderately
+imbalanced but realistic ratio. Table~\ref{tab:dataset_stats}
+summarises the key figures.
+
+\begin{table}[t]
+\centering
+\caption{Synthetic dataset summary.}
+\label{tab:dataset_stats}
+\begin{tabular}{lr}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Simulated days           & 30 \\
+Time resolution          & 15\,min (96 steps/day) \\
+Total rows               & 1{,}270{,}080 \\
+Total time-series        & 13{,}230 \\
+Feature dimensions       & 354 ($V, P, Q \times 118$) \\
+Attack recipes           & 88 (across 10 zones) \\
+Onset variants per recipe & 5 \\
+Clean steps              & 933{,}030 \\
+Attack steps             & 337{,}050 \\
+Attack/clean ratio       & 0.36 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The use of BDEW SLPs introduces natural temporal variation across
+weekdays, weekends, and seasons. This makes it much harder for the
+model to separate stealthy injection signatures from normal daily
+demand changes compared to earlier work that uses simple synthetic
+load curves.
+
