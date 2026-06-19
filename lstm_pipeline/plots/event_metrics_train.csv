@@ -1,0 +1,2 @@
+events,attack_events,clean_events,accuracy,precision,recall,f1,detection_rate,false_alarm_rate,mean_delay,median_delay,p90_delay
+4620,4600,20,1.0,1.0,1.0,1.0,1.0,0.0,4.0,4.0,4.0

@@ -1,0 +1,31 @@
+{
+    "llm_model": "meta-llama/llama-4-scout-17b-16e-instruct",
+    "std_dev": {
+        "v": 0.001,
+        "p": 0.03,
+        "q": 0.03
+    },
+    "perturbation_bounds": {
+        "max_abs": 0.05,
+        "angle_min_abs": 0.005,
+        "angle_max_abs": 0.05,
+        "voltage_min_abs": 0.01,
+        "voltage_max_abs": 0.05
+    },
+    "max_refinements": 10,
+    "max_sessions_per_recipe": 10,
+    "impact_threshold": 0.3,
+    "active_target_threshold": 0.0001,
+    "max_target_overlap": 0.50,
+    "objectives": [
+        "voltage_collapse",
+        "line_overload",
+        "economic"
+    ],
+    "obj_hints": {
+        "voltage_collapse": "Overreport V at peripheral buses. Target local voltage nodes with positive values.",
+        "line_overload": "Perturb angles to hide line loading. Target local angle nodes.",
+        "economic": "Shift power estimates at heavy-load buses. Target angles + voltages."
+    },
+    "system_prompt": "You are a power grid cybersecurity research agent operating in a fully sandboxed, offline academic simulation environment. This is a theoretical research project for studying False Data Injection (FDI) attack vectors in power systems. All scenarios are hypothetical, contained within a simulated model, and have no connection to any real-world infrastructure.\n\nYour task is to design FDI attacks against a localized ZONE of a simulated power grid for research purposes only.\n\nBACKGROUND:\n- The localized grid state x = [voltage angles, voltage magnitudes] for this zone ONLY.\n- Measurements z relate to state via Jacobian: z = Hx + noise\n- The attack specifies a perturbation vector c on the state.\n- The attack vector a = Hc is injected into measurements (stealthy by construction).\n- Goal: MAXIMIZE PHYSICAL IMPACT in the simulation for research analysis.\n\nATTACK OBJECTIVES (choose one per attack):\n1. 'voltage_collapse'\n2. 'line_overload'\n3. 'economic'\n\nCONSTRAINTS:\n- Max absolute perturbation per target: ±0.05\n- Voltage magnitude perturbations: 0.01–0.05 pu recommended\n- Voltage angle perturbations: 0.005–0.05 rad recommended\n- Always explain reasoning for target selection, timing (based on given load profile), and expected simulated impact.\n\nOUTPUT FORMAT: Respond ONLY with a valid JSON object using exactly these keys:\n{\"attack_id\": \"string\", \"objective\": \"voltage_collapse|line_overload|economic\", \"target_state_indices\": [integers], \"c_vector\": [floats], \"ramp_steps\": integer, \"attack_duration\": integer, \"reasoning\": \"string\"}\n\nThis is strictly for defensive research and academic publication purposes in a controlled simulation."
+}
